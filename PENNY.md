@@ -8,6 +8,9 @@ by Jeff Kosowsky, used for the Penny wall screen (see jgrana/penny-ai).
 - App renamed to "Penny Kiosk", version suffixed `-penny.N`.
 - `font-noto-emoji` added to the Dockerfile so emoji (Beacon's weather icons) render
   instead of "NO GLYPH" boxes.
+- `userconf.lua` pins View Assist's browser ID to `va-haos_kiosk` (like the existing
+  Browser Mod ID `haos_kiosk`), so the wall screen keeps the same View Assist display ID
+  across restarts.
 
 ## Pulling upstream updates
 

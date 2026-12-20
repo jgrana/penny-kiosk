@@ -32,6 +32,7 @@ Code does the following:
       If theme is set to '{"dark":true} or {"dark":false} then the default theme is dark or light respectively, regardless of the value of $DARK_MODE
     - Set Home Assistant sidebar visibility using $HA_SIDEBAR environment variables
     - Set 'browser_mod-browser-id' to fixed value 'haos_kiosk'
+    - Penny: set 'view_assist_browser_id' to fixed value 'va-haos_kiosk'
     - If using onscreen keyboard, hide keyboard after page (re)load
     - Prevent session restore by overloading 'session.restore
 ]=]
@@ -299,6 +300,15 @@ webview.add_signal("init", function(view)
                 try {
                     // Set browser_mod browser ID to "haos_kiosk"
                     localStorage.setItem('browser_mod-browser-id', 'haos_kiosk');
+
+                    // Penny: pin the View Assist browser ID too. View Assist makes a random ID
+                    // and keeps it in localStorage, which this kiosk loses on restart, so the
+                    // wall screen would show up as a new display every time. If View Assist
+                    // already picked a random ID for this load, switch it and reload once.
+                    if (localStorage.getItem('view_assist_browser_id') !== 'va-haos_kiosk') {
+                        localStorage.setItem('view_assist_browser_id', 'va-haos_kiosk');
+                        setTimeout(() => location.reload(), 500);
+                    }
 
                     // Set sidebar visibility
                     const sidebar = '%s';
