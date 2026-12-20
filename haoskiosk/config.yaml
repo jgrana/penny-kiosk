@@ -3,7 +3,7 @@ name: "Penny Kiosk"
 description: |
   Penny's wall-screen kiosk: a copy of HAOS Kiosk Display (Jeff Kosowsky)
   with emoji fonts added
-version: "1.3.2-penny.3"
+version: "1.3.2-penny.4"
 slug: "haoskiosk"
 url: https://github.com/jgrana/penny-kiosk/tree/main/haoskiosk
 

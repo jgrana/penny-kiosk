@@ -666,6 +666,13 @@ fi
 
 #### Start browser (or debug mode)  and wait/sleep
 if [ "$DEBUG_MODE" != true ]; then
+    ### Penny: after a power cut the kiosk can start before Home Assistant is serving
+    ### pages, and the browser then sits on an error page. Wait (up to 5 min) first.
+    for _ in $(seq 1 100); do
+        wget -q -T 3 -O /dev/null "$HA_URL/manifest.json" 2>/dev/null && break
+        sleep 3
+    done
+    sleep 5  # let the frontend finish starting
     ### Run browser in the background and wait for process to exit
     $BROWSER ${BROWSER_FLAGS:+$BROWSER_FLAGS} "$HA_URL/$HA_DASHBOARD" &
     bashio::log.info "Launching $BROWSER browser(PID=$!): $HA_URL/$HA_DASHBOARD"
