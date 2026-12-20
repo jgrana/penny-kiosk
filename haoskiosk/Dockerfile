@@ -75,6 +75,14 @@ RUN apk update && apk add --no-cache \
 ENV DISPLAY=:0
 
 ##### Copy over 'xorg.conf.default' and lua 'userconf.lua' file
+##### Penny: fonts used by Beacon and the Penny cards (Fraunces display, Inter text).
+# Downloaded from Google Fonts (SIL Open Font License). Non-fatal so a network hiccup
+# doesn't break the build; the browser then falls back to DejaVu.
+RUN mkdir -p /usr/share/fonts/penny \
+   && (wget -q -O "/usr/share/fonts/penny/Fraunces.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/fraunces/Fraunces%5BSOFT,WONK,opsz,wght%5D.ttf" || true) \
+   && (wget -q -O "/usr/share/fonts/penny/Inter.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf" || true) \
+   && (fc-cache -f >/dev/null 2>&1 || true)
+
 COPY xorg.conf.default /etc/X11/
 COPY userconf.lua /root/.config/luakit/
 COPY translations/*.yaml /translations/
