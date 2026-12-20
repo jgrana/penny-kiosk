@@ -43,6 +43,8 @@ RUN apk update && apk add --no-cache \
      onboard \
      unclutter-xfixes \
      ttf-dejavu \
+### Emoji (Penny): Beacon's weather icons are emoji and showed as "NO GLYPH"
+     font-noto-emoji \
 ### Linux utils
      bash \
      util-linux \
