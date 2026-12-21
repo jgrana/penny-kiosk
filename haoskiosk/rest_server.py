@@ -12,6 +12,8 @@
    POST /display_on        (optional) {"timeout": <non-negative integer>}
    POST /display_off
    POST /xset              {"args": "..."}
+   GET  /brightness        (Penny) monitor backlight over DDC/CI
+   POST /set_brightness    (Penny) {"value": <integer between 0 and 100>}
    POST /screenshot        (optional) {"filename: <file name>,
                                        "quality": <integer between 1 and 100>,
                                        "delay": <non-negative integer>}
@@ -454,6 +456,7 @@ PROTECTED_COMMANDS = {  # These commands can only be run on localhost unless RES
 
 HTTP_GET_COMMANDS = {  # Commands using GET (rather than POST) method
     "is_display_on",
+    "brightness",
     "current_processes"
 }
 
@@ -526,6 +529,46 @@ async def handle_xset(data: Payload) -> dict[str, Any]:
         return {"success": False, "error": "Forbidden shell metacharacters in xset args: {dangerous_tokens}"}
     args_list = shlex.split(args)  # Convert to list for safer execution
     result = await execute_command(["xset"] + args_list, timeout=SHORT_TIMEOUT, log_prefix="xset", allow_command=True)
+    return {"success": result["success"], "result": result}
+
+### Penny: monitor backlight over HDMI (DDC/CI, needs ddcutil and the host's /dev/i2c-* nodes)
+DDC_TIMEOUT: int = 15
+_ddc_bus: str | None = None  # I2C bus number of the monitor, found once by "ddcutil detect"
+
+async def _ddc_find_bus() -> str | None:
+    """Return the I2C bus number of the first DDC/CI display, caching it."""
+    global _ddc_bus  # pylint: disable=global-statement
+    if _ddc_bus is None:
+        result = await execute_command(["ddcutil", "detect", "--brief"], timeout=DDC_TIMEOUT,
+                                       print_stdout=False, log_prefix="brightness", allow_command=True)
+        match = re.search(r"/dev/i2c-(\d+)", result.get("stdout", ""))
+        if match:
+            _ddc_bus = match.group(1)
+    return _ddc_bus
+
+@register_function("brightness")
+async def handle_brightness(data: Payload) -> dict[str, Any]:  # pylint: disable=unused-argument
+    """Read the monitor's backlight brightness (VCP 0x10) as {"brightness": n, "max": m}."""
+    bus = await _ddc_find_bus()
+    if bus is None:
+        return {"success": False, "error": "No DDC/CI display found (is DDC/CI on in the monitor menu, and i2c-dev loaded?)"}
+    result = await execute_command(["ddcutil", "--bus", bus, "getvcp", "10", "--brief"], timeout=DDC_TIMEOUT,
+                                   print_stdout=False, log_prefix="brightness", allow_command=True)
+    match = re.search(r"VCP 10 C (\d+) (\d+)", result.get("stdout", ""))
+    if not match:
+        return {"success": False, "error": result.get("stderr") or result.get("error") or "Unexpected ddcutil output"}
+    return {"success": True, "brightness": int(match.group(1)), "max": int(match.group(2))}
+
+@register_function("set_brightness", required=["value"],
+                   validators={"value": {"test": lambda x: isinstance(x, int) and 0 <= x <= 100,
+                                         "err": "value must be an integer from 0 to 100"}})
+async def handle_set_brightness(data: Payload) -> dict[str, Any]:
+    """Set the monitor's backlight brightness (VCP 0x10), 0 to 100."""
+    bus = await _ddc_find_bus()
+    if bus is None:
+        return {"success": False, "error": "No DDC/CI display found (is DDC/CI on in the monitor menu, and i2c-dev loaded?)"}
+    result = await execute_command(["ddcutil", "--bus", bus, "setvcp", "10", str(data["value"])], timeout=DDC_TIMEOUT,
+                                   log_prefix="set_brightness", allow_command=True)
     return {"success": result["success"], "result": result}
 
 SCREENSHOT_DIR: str = "/media/screenshots"  # Directory to store screenshots

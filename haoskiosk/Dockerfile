@@ -38,6 +38,8 @@ RUN apk update && apk add --no-cache \
      libinput-udev \
      libevdev \
      evtest \
+### Penny: monitor brightness over HDMI (DDC/CI)
+     ddcutil \
 ### Window, mouse, keyboard management
      openbox \
      onboard \

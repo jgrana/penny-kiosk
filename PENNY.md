@@ -15,6 +15,11 @@ by Jeff Kosowsky, used for the Penny wall screen (see jgrana/penny-ai).
 - `userconf.lua` pins View Assist's browser ID to `va-haos_kiosk` (like the existing
   Browser Mod ID `haos_kiosk`), so the wall screen keeps the same View Assist display ID
   across restarts.
+- Monitor brightness over HDMI (1.3.2-penny.5): `ddcutil` in the Dockerfile, `/dev/i2c-0` to
+  `/dev/i2c-20` in `config.yaml`, and two REST commands in `rest_server.py`:
+  `GET /brightness` (returns `brightness` and `max`) and `POST /set_brightness {"value": 0-100}`.
+  They use the first display `ddcutil detect` finds. Needs DDC/CI on in the monitor's menu
+  and the `i2c-dev` module loaded on the host (see penny-ai `docs/screen.md`, "Night mode").
 
 ## Pulling upstream updates
 
