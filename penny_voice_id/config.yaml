@@ -1,0 +1,34 @@
+---
+name: "Penny Voice ID"
+description: "Tells Penny which family member is speaking. Voices stay on this device."
+version: "1.0.0"
+slug: "penny_voice_id"
+url: https://github.com/jgrana/penny-kiosk/tree/main/penny_voice_id
+
+arch:
+  - aarch64
+  - amd64
+
+init: false
+startup: services
+boot: auto
+homeassistant: "2026.10.0"
+
+# No ports are published: only Home Assistant itself is answered (see server.py).
+# Voice recordings and voiceprints are left out of backups, so they never leave the house.
+backup_exclude:
+  - "recordings"
+  - "recordings/*"
+  - "recordings/*/*"
+  - "speakers.json"
+
+options:
+  threshold: 0.45
+  margin: 0.05
+  min_speech: 1.0
+  threads: 2
+schema:
+  threshold: float(0.2,0.9)
+  margin: float(0,0.5)
+  min_speech: float(0.3,5)
+  threads: int(1,4)

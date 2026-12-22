@@ -21,6 +21,11 @@ by Jeff Kosowsky, used for the Penny wall screen (see jgrana/penny-ai).
   They use the first display `ddcutil detect` finds. Needs DDC/CI on in the monitor's menu
   and the `i2c-dev` module loaded on the host (see penny-ai `docs/screen.md`, "Night mode").
 
+## Second app: Penny Voice ID
+
+`penny_voice_id/` is not from upstream. It tells Penny which family member is speaking; see its README.
+Tests: `cd penny_voice_id && python -m unittest discover tests` (needs numpy and aiohttp).
+
 ## Pulling upstream updates
 
 ```
