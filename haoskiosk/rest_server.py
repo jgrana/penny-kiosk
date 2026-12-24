@@ -889,6 +889,12 @@ async def security_middleware(
     If the token is missing or invalid → returns HTTP 401 immediately.
     Otherwise passes the request to the next handler.
     """
+    # Penny: this server is for programs, never for web pages. Browsers always say where a page's POST comes from,
+    # and the wall can open pages from the web, which would otherwise count as localhost.
+    if request.headers.get("Origin") or request.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin"):
+        logging.warning("[security] Blocked a web page (%s) from calling %s", request.headers.get("Origin", "?"), request.path)
+        return web.json_response({"success": False, "error": "Not for web pages"}, status=403)
+
     remote_ip = request.remote or request.headers.get("X-Forwarded-For", "unknown").split(",")[0].strip()
     logging.debug("[request] %s %s from %s", request.method, request.path, remote_ip)  # Log every request for debug
 

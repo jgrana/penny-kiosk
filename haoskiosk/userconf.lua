@@ -181,6 +181,155 @@ end
 local consecutive_load_failures = setmetatable({}, { __mode = "k" })  -- Weak keys per view to count consecutive reload failures
 
 -- -----------------------------------------------------------------------
+-- Penny: pages from the web
+-- A link that opens a new window (a source in Penny's research) opens as a second tab over Home Assistant, which stays loaded
+-- and listening in the first one. The page gets a bar with a way back. It closes when nobody touches it, or when Home Assistant's
+-- page goes to "penny-home:" (the doorbell, a timer that is done).
+local WEB_IDLE = 180   -- Seconds without a touch before Penny comes back
+local WEB_ZOOM = 1.25  -- Pages are read standing up
+
+local function is_web(view)  -- Anything but the first tab
+    local w = webview.window(view)
+    return w ~= nil and w.tabs:indexof(view) ~= nil and w.tabs:indexof(view) > 1
+end
+
+local function hide_keyboard()
+    if onscreen_keyboard then
+        luakit.spawn("dbus-send --type=method_call --dest=org.onboard.Onboard /org/onboard/Onboard/Keyboard org.onboard.Onboard.Keyboard.Hide")
+    end
+end
+
+local function penny_home(w)
+    if not w or w.tabs:count() < 2 then return end
+    luakit.idle_add(function()  -- Never close a page from inside its own signal
+        for i = w.tabs:count(), 2, -1 do w:close_tab(w.tabs[i], false) end
+        w.tabs:switch(1)
+        w:set_mode("passthrough")
+        hide_keyboard()
+        msg.info("Penny: back home")
+        return false
+    end)
+end
+
+-- A page from the web has no business with this house: not this device, not the home network, no special schemes.
+local function web_may_open(uri)
+    if uri:match("^about:") or uri:match("^data:") or uri:match("^blob:") then return true end
+    local host = uri:lower():match("^https?://([^/%?#]+)")
+    if not host then return false end
+    host = host:gsub("^.*@", ""):gsub(":%d+$", "")
+    if host:match("^%[") or not host:match("%.") or host:match("%.local$") or host:match("%.localhost$") or host:match("%.lan$")
+       or host:match("^%d+$") or host:match("^127%.") or host:match("^10%.") or host:match("^192%.168%.") or host:match("^169%.254%.")
+       or host:match("^0%.") then return false end
+    local b = tonumber(host:match("^172%.(%d+)%.%d+%.%d+$"))
+    return not (b and b >= 16 and b <= 31)
+end
+
+local web_bar = string.format([[
+(function () {
+    if (window.top !== window || document.getElementById('penny-bar')) return;
+    var home = function () { location.href = 'penny-home:'; };
+    var idle = 0;
+    var poke = function () { clearTimeout(idle); idle = setTimeout(home, %d); };
+    ['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(function (e) { window.addEventListener(e, poke, true); });
+    window.addEventListener('scroll', poke, true);
+    poke();
+    var make = function () {
+        var host = document.createElement('div');
+        host.id = 'penny-bar';
+        host.style.cssText = 'all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2147483647;display:block';
+        var root = host.attachShadow({ mode: 'closed' });
+        var bar = document.createElement('div');
+        bar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 14px 12px;background:rgba(11,16,32,.96);border-top:1px solid rgba(255,255,255,.14);font:600 18px Inter,sans-serif;color:#eaf0ff;box-shadow:0 -8px 30px rgba(0,0,0,.35)';
+        var button = function (text, blue, act) {
+            var b = document.createElement('button');
+            b.textContent = text;
+            b.style.cssText = 'font:600 18px Inter,sans-serif;color:#fff;height:58px;padding:0 24px;border-radius:18px;white-space:nowrap;cursor:pointer;border:1px solid ' + (blue ? 'rgba(147,197,253,.42);background:#1d4ed8' : 'rgba(255,255,255,.12);background:rgba(255,255,255,.1)');
+            b.addEventListener('click', function (e) { e.stopPropagation(); act(); }, true);
+            bar.appendChild(b);
+        };
+        button('\u2039 Back to Penny', true, home);
+        if (history.length > 1) button('Previous page', false, function () { history.back(); });
+        var site = document.createElement('div');
+        site.textContent = location.hostname.replace(/^www\./, '');
+        site.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;padding-right:8px;font:500 17px Inter,sans-serif;color:#94a3b8';
+        bar.appendChild(site);
+        root.appendChild(bar);
+        document.documentElement.appendChild(host);
+        document.documentElement.style.setProperty('padding-bottom', '96px', 'important');  // The last lines clear the bar
+    };
+    make();
+    // Some pages rebuild themselves and throw it out.
+    setInterval(function () { if (!document.getElementById('penny-bar')) make(); }, 1500);
+})();
+]], WEB_IDLE * 1000)
+
+local web_file = [[<!doctype html><meta charset="utf-8"><title>A file</title><body style="margin:0;height:100vh;display:grid;place-content:center;
+text-align:center;background:#0b1020;color:#eaf0ff;font:22px Inter,sans-serif"><h1 style="font:600 40px Fraunces,serif;margin:0 0 12px">This one is a file</h1>
+<p style="margin:0;color:#94a3b8">The wall can't show it. Open it on a phone or a computer.</p></body>]]
+
+webview.add_signal("init", function(view)
+    local quiet = 0
+    local watch = nil  -- For a page that never loads, or hangs: the bar's own clock doesn't run there
+    local shown = false  -- Something has been on the screen in this tab
+
+    local function start_watch(v)
+        if watch then return end
+        watch = timer { interval = 30000 }
+        watch:add_signal("timeout", function()
+            if not v.is_alive then
+                if watch then watch:stop() end
+                return
+            end
+            v:eval_js("!!document.getElementById('penny-bar')", {
+                callback = function(ok) quiet = ok and 0 or quiet + 1 end,
+                error_callback = function() quiet = quiet + 1 end,
+            })
+            if quiet >= 4 then penny_home(webview.window(v)) end
+        end)
+        watch:start()
+    end
+
+    view:add_signal("navigation-request", function(v, uri)
+        if uri:match("^penny%-home:") then
+            penny_home(webview.window(v))
+            return false
+        end
+        if not is_web(v) then return end
+        start_watch(v)
+        if not web_may_open(uri) then
+            msg.info("Penny: a web page may not open %s", uri)
+            if not shown then penny_home(webview.window(v)) end  -- Don't leave an empty screen
+            return false
+        end
+    end)
+
+    view:add_signal("mime-type-decision", function(v, uri, mime)
+        if not is_web(v) or not mime then return end
+        if mime:match("^text/") or mime:match("^image/") or mime:match("html") or mime:match("xml") or mime:match("json") then return end
+        if mime:match("^video/") or mime:match("^audio/") or mime == "" then return end
+        msg.info("Penny: not a page: %s (%s)", uri, mime)
+        luakit.idle_add(function()
+            if v.is_alive then v:load_string(web_file, "about:blank") end
+            return false
+        end)
+        return false
+    end)
+
+    view:add_signal("load-status", function(v, status)
+        if not is_web(v) then return end
+        start_watch(v)
+        if status == "committed" or status == "finished" then
+            shown = true
+            webview.window(v):set_mode("passthrough")
+            v.zoom_level = zoom_level / 100 * WEB_ZOOM
+            v:eval_js(web_bar, { source = "penny_bar.js", no_return = true })
+        end
+    end)
+
+    view:add_signal("destroy", function() if watch then watch:stop() watch = nil end end)
+end)
+
+-- -----------------------------------------------------------------------
 
 -- Auto-login to homeassistant (if on HA url) and set 'sidebar settings
 
@@ -191,6 +340,8 @@ webview.add_signal("init", function(view)
 
     -- Listen for page load status events
     view:add_signal("load-status", function(v, status)  -- Note do NOT used "load-finished" since doesn't handle redirects properly
+
+        if is_web(v) then return end  -- Penny: none of this is for pages from the web
 
         -- Restart luakit if consecutive_load_failures > MAX_LOAD_FAILURES
         if status == "failed" then
@@ -438,6 +589,7 @@ webview.add_signal("init", function(view)
         local hard_reload_count = 0
         local function reset_refresh_timer()
             if not view.uri or view.uri == "about:blank" then return end -- Invalid or blank URL
+            if is_web(view) then return end  -- Penny: only Home Assistant's own page is refreshed
 
             if refresh_timer then  -- Refresh existing timer
                 msg.info("Restarting refresh timer (%ds): %s", browser_refresh, view.uri)
@@ -461,10 +613,20 @@ webview.add_signal("init", function(view)
                     end
 		    ]=]
 
-  		    hard_reload_count = hard_reload_count + 1
-  		    local bypass_cache = (hard_reload_count % HARD_RELOAD_FREQ == 0)  -- Hard reload  every 10th
-                    msg.info("RELOADING%s: %s", bypass_cache and " [HARD]" or "", view.uri)
-       		    view:reload(bypass_cache)
+                    local function reload()
+                        if not view.is_alive then return end
+                        hard_reload_count = hard_reload_count + 1
+                        local bypass_cache = (hard_reload_count % HARD_RELOAD_FREQ == 0)  -- Hard reload  every 10th
+                        msg.info("RELOADING%s: %s", bypass_cache and " [HARD]" or "", view.uri)
+                        view:reload(bypass_cache)
+                    end
+                    -- Penny: not while somebody is using it (a recipe open, a timer panel, Penny talking). The page says so itself.
+                    view:eval_js("(function(){try{return !!(window.pennyHold&&window.pennyHold())}catch(e){return false}})()", {
+                        callback = function(hold)
+                            if hold then msg.info("Penny: in use, not reloading now") else reload() end
+                        end,
+                        error_callback = reload,
+                    })
                 end)
                 refresh_timer:start()
             end
