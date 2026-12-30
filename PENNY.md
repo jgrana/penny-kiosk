@@ -21,6 +21,8 @@ by Jeff Kosowsky, used for the Penny wall screen (see jgrana/penny-ai).
   They use the first display `ddcutil detect` finds. Needs DDC/CI on in the monitor's menu
   and the `i2c-dev` module loaded on the host (see penny-ai `docs/screen.md`, "Night mode").
 
+- The shortcuts for two and three fingers (keyboard, reload, mute, back, Google) are out of the `gestures` option, on the wall and in the defaults: a child
+  drawing with both hands set them off. Left: the top right corner and three mouse clicks for the keyboard.
 - 1.3.2-penny.7: web pages can't be zoomed with two fingers and a resting finger opens no menu (Penny's own screens do this themselves,
   `useSteadyTouch` in penny-beacon).
 - Pages from the web (1.3.2-penny.6), in `userconf.lua`: a link that opens a new window opens as a second tab over Home Assistant,
