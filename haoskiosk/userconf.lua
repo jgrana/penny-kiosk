@@ -233,6 +233,12 @@ local web_bar = string.format([[
     ['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(function (e) { window.addEventListener(e, poke, true); });
     window.addEventListener('scroll', poke, true);
     poke();
+    // No zooming with two fingers and no browser menu on a resting finger, like on Penny's own screens.
+    var no = function (e) { if (e.cancelable) e.preventDefault(); };
+    window.addEventListener('contextmenu', no, true);
+    ['touchstart', 'touchmove'].forEach(function (t) {
+        window.addEventListener(t, function (e) { if (e.touches.length > 1) no(e); }, { capture: true, passive: false });
+    });
     var make = function () {
         var host = document.createElement('div');
         host.id = 'penny-bar';
