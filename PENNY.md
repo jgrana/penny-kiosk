@@ -23,7 +23,7 @@ by Jeff Kosowsky, used for the Penny wall screen (see jgrana/penny-ai).
 
 - The shortcuts for two and three fingers (keyboard, reload, mute, back, Google) are out of the `gestures` option, on the wall and in the defaults: a child
   drawing with both hands set them off. Left: the top right corner and three mouse clicks for the keyboard.
-- 1.3.2-penny.9: **Wayland** as another way to run the screen (option `display_server`, default `x11`; `wayland.sh`: sway, wvkbd as keyboard, grim, wtype).
+- 1.3.2-penny.9 and .10: **Wayland** as another way to run the screen (option `display_server`, default `x11`; `wayland.sh`: sway, wvkbd as keyboard, grim, wtype).
   On X WebKitGTK copies every finished picture with the processor and X turns it after that: 42 pictures a second for a test page, about 32 for Penny's
   screens. On Wayland the graphics chip does both: 59, never late. No setting of WebKit, GDK or Mesa made X better (tried with `browser_env`). If sway
   doesn't start, `run.sh` starts again on X. Not there on Wayland: the gestures of `mouse_touch_inputs.py` and VNC. The keyboard shows when a text

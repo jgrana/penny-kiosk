@@ -143,9 +143,16 @@ settings.set_setting("webview.enable_write_console_messages_to_stdout", true)
 -- Prefer Dark mode if set to true
 settings.application.prefer_dark_mode = dark_mode
 
+if wayland then window.methods.update_sbar_visibility = function(w) w.bar_layout.visible = false end end  -- Penny
+
 -- Set window to fullscreen
 window.add_signal("init", function(w)
-    if not wayland then w.win.fullscreen = true end  -- Penny: on Wayland it is the only window, and gives way to the keyboard
+    if wayland then  -- Penny: the only window there. Not "fullscreen", or it would cover the keyboard; so the browser's own bars go by hand
+        w.bar_layout.visible = false
+        w.tablist.visible = false
+    else
+        w.win.fullscreen = true
+    end
 end)
 
 -- Set zoom level for windows (default 100%)
