@@ -1,6 +1,6 @@
 name: "Penny Kiosk Lab"
 description: "Measures how fast the wall repaints. Stop Penny Kiosk first; it ends by itself."
-version: "0.1.1"
+version: "0.1.2"
 slug: "penny_kiosk_lab"
 url: https://github.com/jgrana/penny-kiosk/tree/main/penny_kiosk_lab
 arch: [aarch64]
