@@ -151,6 +151,29 @@ load_config_var COMMAND_WHITELIST "^$"  # Default is no commands allowed
 load_config_var DEBUG_MODE false
 load_config_var VNC_SERVER ""  1 #Mask password in log
 
+### Penny: settings for the browser's graphics, to try one without building the app again. Only names that have to do with graphics.
+if bashio::config.has_value 'browser_env'; then
+    while IFS= read -r pair; do
+        if [[ "$pair" =~ ^(WEBKIT|GSK|GDK|MESA|LIBGL|EGL|JSC)_[A-Z0-9_]+=[A-Za-z0-9_.,:-]*$ ]]; then
+            export "${pair?}"
+            bashio::log.info "Browser setting: $pair"
+        elif [ -n "$pair" ]; then
+            bashio::log.warning "Browser setting not allowed: $pair"
+        fi
+    done < <(bashio::config 'browser_env')
+fi
+
+### Penny: Home Assistant can ask for a report through this app's stdin. Fixed words only.
+exec 3<&0
+{
+    while IFS= read -r word; do
+        case "${word//[^a-z]/}" in
+            graphics) bash /graphics_report.sh 6 ;;
+            *) bashio::log.warning "Unknown request on stdin" ;;
+        esac
+    done
+} <&3 &
+
 # Validate environment variables set by config.yaml
 if [ -z "$HA_USERNAME" ] || [ -z "$HA_PASSWORD" ]; then
     bashio::log.error "Error: HA_USERNAME and HA_PASSWORD must be set"

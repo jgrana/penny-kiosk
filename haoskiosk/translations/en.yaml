@@ -124,6 +124,10 @@ configuration:
     description: |
       Regex of runnable user commands for the REST API and for use in
       gesture commands. See README for details
+  browser_env:
+    name: "Browser graphics settings"
+    description: |
+      Penny: settings like WEBKIT_DISABLE_DMABUF_RENDERER=1, one per line, to try how the browser draws. [Default: none]
   vnc_server:
     name: "VNC Server Password"
     description: |
