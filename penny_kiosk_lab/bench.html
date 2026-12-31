@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>lab</title>
+<style>html,body{margin:0;height:100%;background:#15306b;overflow:hidden}canvas{position:fixed;left:20px;top:110px;background:#fbf6ea;border-radius:30px}</style>
+<canvas id="c" width="1040" height="900"></canvas>
+<script>
+const g = c.getContext('2d'); const raf = () => new Promise((r) => requestAnimationFrame(r));
+(async () => {
+  await new Promise((r) => setTimeout(r, 5000));
+  const t0 = performance.now(); let l = t0, n = 0; const a = [];
+  while (performance.now() - t0 < 12000) {
+    g.strokeStyle = '#2563eb'; g.lineWidth = 30; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(100 + (n * 15) % 800, 300); g.lineTo(115 + (n * 15) % 800, 300 + n % 50); g.stroke();
+    n++; await raf(); const t = performance.now(); a.push(t - l); l = t;
+  }
+  a.sort((x, y) => x - y);
+  console.log('[lab] page ' + innerWidth + 'x' + innerHeight + ' frames ' + n + ' mid ' + a[a.length >> 1].toFixed(1) + ' p95 ' + a[Math.floor(a.length * 0.95)].toFixed(1) + ' touch ' + ('ontouchstart' in window));
+})();
+</script>
