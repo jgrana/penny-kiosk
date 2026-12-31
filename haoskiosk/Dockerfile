@@ -52,6 +52,14 @@ RUN apk update && apk add --no-cache \
      util-linux \
      patch \
      scrot \
+### Penny: the same screen on Wayland (option display_server, wayland.sh)
+     sway \
+     seatd \
+     grim \
+     wtype \
+     wvkbd \
+     mesa-gbm \
+     jq \
 ### Full Timezone info
      icu-data-full \
 ### Python libraries
@@ -93,7 +101,7 @@ COPY run.sh /
 RUN chmod a+x /run.sh
 
 COPY mouse_touch_inputs.py gesture_commands.json /
-COPY rest_server.py graphics_report.sh /
+COPY rest_server.py graphics_report.sh wayland.sh /
 
 #### Patches
 # Need to patch 'unique_instance.lua' so that new instance urls overwrite active url rather than add new tab

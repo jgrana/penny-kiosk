@@ -124,6 +124,10 @@ configuration:
     description: |
       Regex of runnable user commands for the REST API and for use in
       gesture commands. See README for details
+  display_server:
+    name: "Display server"
+    description: |
+      Penny: "wayland" repaints about twice as fast as "x11" on a Raspberry Pi. Goes back to x11 by itself when it doesn't start.
   browser_env:
     name: "Browser graphics settings"
     description: |

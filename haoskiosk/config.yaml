@@ -3,7 +3,7 @@ name: "Penny Kiosk"
 description: |
   Penny's wall-screen kiosk: a copy of HAOS Kiosk Display (Jeff Kosowsky)
   with emoji fonts added and monitor brightness over DDC/CI
-version: "1.3.2-penny.8"
+version: "1.3.2-penny.9"
 slug: "haoskiosk"
 url: https://github.com/jgrana/penny-kiosk/tree/main/haoskiosk
 
@@ -103,6 +103,7 @@ options:
   ha_theme: ""
   ha_sidebar: "none"
   rotate_display: "normal"
+  display_server: "x11"
   map_touch_inputs: true
   keyboard_layout: us
   cursor_timeout: 5
@@ -136,6 +137,7 @@ schema:
   ha_theme: str?
   ha_sidebar: list(full|narrow|none)
   rotate_display: list(normal|left|right|inverted)
+  display_server: list(x11|wayland)
   map_touch_inputs: bool
   cursor_timeout: int
   keyboard_layout: str

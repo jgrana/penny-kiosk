@@ -474,14 +474,22 @@ async def handle_launch_url(data: Payload) -> dict[str, Any]:
 @register_function("refresh_browser")
 async def handle_refresh_browser(data: Payload) -> dict[str, Any]:  # pylint: disable=unused-argument
     """Send Ctrl+R to refresh browser."""
-    result = await execute_command( ["xdotool", "key", "--clearmodifiers", "ctrl+r"],
+    result = await execute_command( ["wtype", "-M", "ctrl", "-k", "r", "-m", "ctrl"] if WAYLAND else ["xdotool", "key", "--clearmodifiers", "ctrl+r"],
                                     timeout=SHORT_TIMEOUT, log_prefix="refresh_browser", allow_command=True)
     return {"success": result["success"]}
 
 ### Display
+WAYLAND: bool = bool(os.getenv("WAYLAND_DISPLAY"))  # Penny: the kiosk runs on sway instead of X (wayland.sh)
+
 @register_function("is_display_on")  # GET endpoint – we register manually below
 async def handle_is_display_on(data: Payload) -> dict[str, Any]:  # pylint: disable=unused-argument
     """Return boolean whether monitor is currently on."""
+    if WAYLAND:
+        result = await execute_command(["swaymsg", "-r", "-t", "get_outputs"], print_stdout=False,
+                                       timeout=SHORT_TIMEOUT, log_prefix="is_display_on", allow_command=True)
+        if not result["success"]:
+            return {"success": False, "error": "Failed to query display state"}
+        return {"success": True, "display_on": any(o.get("power") for o in json.loads(result["stdout"]))}
     result = await execute_command(["xset", "-q"], print_stdout=False,
                                    timeout=SHORT_TIMEOUT, log_prefix="is_display_on", allow_command=True)
     if not result["success"]:
@@ -495,6 +503,9 @@ async def handle_is_display_on(data: Payload) -> dict[str, Any]:  # pylint: disa
 async def handle_display_on(data: Payload) -> dict[str, Any]:
     """Turn display on, optionally set blanking timeout. If 0, then disables timeout"""
     blank_timeout = data.get("timeout")
+    if WAYLAND:  # There is no blanking by itself here, so nothing to set
+        result = await execute_command(["swaymsg", "output * power on"], timeout=SHORT_TIMEOUT, log_prefix="display_on", allow_command=True)
+        return {"success": result["success"], "results": [result]}
 
     cmds = [ ["xset", "dpms", "force", "on"] ]
     log_msg = ""
@@ -515,7 +526,7 @@ async def handle_display_on(data: Payload) -> dict[str, Any]:
 @register_function("display_off")
 async def handle_display_off(data: Payload) -> dict[str, Any]:  # pylint: disable=unused-argument
     """Force display off immediately."""
-    result = await execute_command(["xset", "dpms", "force", "off"],
+    result = await execute_command(["swaymsg", "output * power off"] if WAYLAND else ["xset", "dpms", "force", "off"],
                                    timeout=SHORT_TIMEOUT, log_prefix="display_off", allow_command=True)
     return {"success": result["success"]}
 
@@ -600,6 +611,11 @@ async def handle_screenshot(data: Payload) -> dict[str, Any]:
         quality = 90
 
     cmd = [ "scrot", full_filename, "-q", str(quality) ]
+    if WAYLAND:
+        png = filename.lower().endswith(".png")
+        cmd = ["grim", "-t", "png", full_filename] if png else ["grim", "-t", "jpeg", "-q", str(quality), full_filename]
+        await asyncio.sleep(delay or 0)
+        delay = None
     if delay is None:
         delay = 0
     else:

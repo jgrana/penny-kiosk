@@ -131,6 +131,7 @@ if browser_refresh < 0 then
 end
 
 local onscreen_keyboard = os.getenv("ONSCREEN_KEYBOARD") == "true"
+local wayland = (os.getenv("WAYLAND_DISPLAY") or "") ~= ""  -- Penny: see wayland.sh
 
 msg.info("USERNAME=%s; URL=%s; DARK_MODE=%s; SIDEBAR=%s; THEME=%s; LOGIN_DELAY=%.1f, ZOOM_LEVEL=%d, BROWSER_REFRESH=%d,  ONSCREEN_KEYBOARD=%s",
     username, ha_url, tostring(dark_mode), sidebar, theme, login_delay, zoom_level, browser_refresh, tostring(onscreen_keyboard))
@@ -144,7 +145,7 @@ settings.application.prefer_dark_mode = dark_mode
 
 -- Set window to fullscreen
 window.add_signal("init", function(w)
-    w.win.fullscreen = true
+    if not wayland then w.win.fullscreen = true end  -- Penny: on Wayland it is the only window, and gives way to the keyboard
 end)
 
 -- Set zoom level for windows (default 100%)
@@ -193,8 +194,14 @@ local function is_web(view)  -- Anything but the first tab
     return w ~= nil and w.tabs:indexof(view) ~= nil and w.tabs:indexof(view) > 1
 end
 
+local function keyboard(show)  -- Wayland's keyboard listens to signals
+    if onscreen_keyboard then luakit.spawn("pkill -" .. (show and "USR2" or "USR1") .. " wvkbd-mobintl") end
+end
+
 local function hide_keyboard()
-    if onscreen_keyboard then
+    if wayland then
+        keyboard(false)
+    elseif onscreen_keyboard then
         luakit.spawn("dbus-send --type=method_call --dest=org.onboard.Onboard /org/onboard/Onboard/Keyboard org.onboard.Onboard.Keyboard.Hide")
     end
 end
@@ -269,6 +276,49 @@ local web_bar = string.format([[
 })();
 ]], WEB_IDLE * 1000)
 
+-- On Wayland nothing brings up the keyboard by itself: this tells when a text field is touched and left, in the page and in the pages
+-- of the same house inside it (Beacon is one, in Home Assistant).
+local keyboard_js = [[
+(function () {
+    if (window.top !== window || window.pennyKeyboard) return;
+    window.pennyKeyboard = true;
+    var tell = function (what) {
+        var f = document.createElement('iframe');  // Asks without the page itself going anywhere
+        f.style.display = 'none';
+        f.src = 'penny-keyboard:' + what;
+        document.documentElement.appendChild(f);
+        setTimeout(function () { f.remove(); }, 500);
+    };
+    var on = false, late = 0;
+    var set = function (want) { if (want !== on) { on = want; tell(on ? 'show' : 'hide'); } };
+    var typed = function (e) {
+        var t = (e.composedPath && e.composedPath()[0]) || e.target;
+        if (!t || !t.tagName || t.readOnly || t.disabled || t.inputMode === 'none') return false;
+        if (t.isContentEditable || t.tagName === 'TEXTAREA') return true;
+        return t.tagName === 'INPUT' && /^(text|search|email|url|tel|number|password)$/.test(t.type);
+    };
+    var watch = function (w) {
+        try {
+            if (w.pennyKeyboardOn) return;
+            w.pennyKeyboardOn = true;
+            // Touching the field again brings it back after it was put away
+            ['focusin', 'click'].forEach(function (n) { w.document.addEventListener(n, function (e) { if (typed(e)) { clearTimeout(late); if (n === 'click') on = false; set(true); } }, true); });
+            w.document.addEventListener('focusout', function () { clearTimeout(late); late = setTimeout(function () { set(false); }, 300); }, true);
+        } catch (e) { /* a page of somebody else */ }
+    };
+    var frames = function (root, w) {
+        watch(w);
+        root.querySelectorAll('*').forEach(function (e) {
+            if (e.shadowRoot) frames(e.shadowRoot, w);
+            if (e.tagName === 'IFRAME') { try { if (e.contentWindow && e.contentDocument) watch(e.contentWindow); } catch (x) { /* not ours */ } }
+        });
+    };
+    var look = function () { frames(document, window); };
+    look();
+    setInterval(look, 5000);
+})();
+]]
+
 local web_file = [[<!doctype html><meta charset="utf-8"><title>A file</title><body style="margin:0;height:100vh;display:grid;place-content:center;
 text-align:center;background:#0b1020;color:#eaf0ff;font:22px Inter,sans-serif"><h1 style="font:600 40px Fraunces,serif;margin:0 0 12px">This one is a file</h1>
 <p style="margin:0;color:#94a3b8">The wall can't show it. Open it on a phone or a computer.</p></body>]]
@@ -296,6 +346,11 @@ webview.add_signal("init", function(view)
     end
 
     view:add_signal("navigation-request", function(v, uri)
+        local key = uri:match("^penny%-keyboard:(%a+)")
+        if key then
+            if wayland then keyboard(key == "show") end
+            return false
+        end
         if uri:match("^penny%-home:") then
             penny_home(webview.window(v))
             return false
@@ -329,6 +384,7 @@ webview.add_signal("init", function(view)
             webview.window(v):set_mode("passthrough")
             v.zoom_level = zoom_level / 100 * WEB_ZOOM
             v:eval_js(web_bar, { source = "penny_bar.js", no_return = true })
+            if wayland then v:eval_js(keyboard_js, { source = "penny_keyboard.js", no_return = true }) end
         end
     end)
 
@@ -393,8 +449,10 @@ webview.add_signal("init", function(view)
         -- NOTE: this is needed since 'onboard' doesn't always hide keyboard unless focus explicitly lost
         if onscreen_keyboard then
             msg.info("Hiding onscreen keyboard...")
-            luakit.spawn("dbus-send --type=method_call --dest=org.onboard.Onboard /org/onboard/Onboard/Keyboard org.onboard.Onboard.Keyboard.Hide")
+            hide_keyboard()
         end
+
+        if wayland then v:eval_js(keyboard_js, { source = "penny_keyboard.js", no_return = true }) end
 
         -- Force passthrough mode on every page load so don't inadvertently type commands in kiosk
         webview.window(v):set_mode("passthrough")

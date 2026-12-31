@@ -70,7 +70,7 @@ ONBOARD_CONFIG_FILE="/config/onboard-settings.dconf"
 cleanup() {
     local exit_code=$?
     bashio::log.info "Cleaning up and exiting..."
-    if [ "$SAVE_ONSCREEN_CONFIG" = true ]; then
+    if [ "$SAVE_ONSCREEN_CONFIG" = true ] && [ "${DISPLAY_SERVER:-x11}" != wayland ]; then
         dconf dump /org/onboard/ > "$ONBOARD_CONFIG_FILE"
     fi
     jobs -p | xargs -r kill
@@ -136,6 +136,7 @@ load_config_var DARK_MODE true
 load_config_var HA_THEME ""
 load_config_var HA_SIDEBAR "none"
 load_config_var ROTATE_DISPLAY normal
+load_config_var DISPLAY_SERVER x11  # Penny: x11 or wayland (wayland.sh)
 load_config_var MAP_TOUCH_INPUTS true
 load_config_var CURSOR_TIMEOUT 5  # Default to 5 seconds
 load_config_var KEYBOARD_LAYOUT us
@@ -169,6 +170,8 @@ exec 3<&0
     while IFS= read -r word; do
         case "${word//[^a-z]/}" in
             graphics) bash /graphics_report.sh 6 ;;
+            picture) wget -q -O /dev/null --header 'Content-Type: application/json' --post-data '{"filename": "penny-kiosk-check.jpg"}' "http://127.0.0.1:$REST_PORT/screenshot" && echo "[picture] saved" || echo "[picture] failed" ;;
+            keyboard) pkill -RTMIN wvkbd-mobintl && echo "[keyboard] toggled" || echo "[keyboard] not running" ;;
             *) bashio::log.warning "Unknown request on stdin" ;;
         esac
     done
@@ -218,7 +221,7 @@ echo "export DBUS_SESSION_BUS_ADDRESS='$DBUS_SESSION_BUS_ADDRESS'" >> "$HOME/.pr
 # Note: need to use the version of 'mount' in util-linux, not busybox
 # Note: Do *not* later remount as 'ro' since that affect the root fs and
 #       in particular will block HAOS updates
-if [ -e "/dev/tty0" ]; then
+if [ "$DISPLAY_SERVER" != wayland ] && [ -e "/dev/tty0" ]; then
     bashio::log.info "Attempting to remount /dev as 'rw' so we can (temporarily) delete /dev/tty0..."
     mount -o remount,rw /dev
     if ! mount -o remount,rw /dev ; then
@@ -266,6 +269,11 @@ else
     done
 fi
 udevadm settle --timeout=10  #Wait for udev event processing to complete
+
+if [ "$DISPLAY_SERVER" = wayland ]; then  ### Penny: everything up to the sound is different on Wayland
+    # shellcheck source=wayland.sh
+    . /wayland.sh
+else  # The lines of the original are not moved in, to keep merging easy
 
 # Show discovered libinput devices
 echo "libinput list-devices found:"
@@ -618,6 +626,8 @@ if [[ "$ONSCREEN_KEYBOARD" = true && -n "$SCREEN_WIDTH" && -n "$SCREEN_HEIGHT" ]
     onboard &
 fi
 
+fi  ### Penny: end of the part for X
+
 ### Set Audio sink
 case "$AUDIO_SINK" in
     hdmi)  # Pick first HDMI sink
@@ -651,15 +661,17 @@ echo "Audio Sinks (* = default)"
 pactl list short sinks | awk -v def="$sink" '{prefix = ($2 == def) ? "*" : " "; printf "  %s%s\n", prefix, $0}'
 
 ### Launch Xinput parsing...
+if [ "$DISPLAY_SERVER" != wayland ]; then  # It reads X
 bashio::log.info "Starting Mouse & Touch input gesture command parsing..."
 python3 -u /mouse_touch_inputs.py  -d 1 -w "$COMMAND_WHITELIST" &
+fi
 
 #### Start  HAOSKiosk REST server
 bashio::log.info "Starting HAOSKiosk REST server..."
 python3 -u /rest_server.py &
 
 #### Optionally start vnc server
-if [ -n "$VNC_SERVER" ]; then
+if [ -n "$VNC_SERVER" ] && [ "$DISPLAY_SERVER" != wayland ]; then
     PRIMARY_DEV="$(ip route show | awk '/^default/ {print $5; exit}')"  # Returns name of primary device (typically Ethernet before WiFi)
     HOST_IP="$(ip route show | sed -n "/\b${PRIMARY_DEV}\b/ s/.* src \([^ ]*\).*/\1/p" | head -1)"  # Return first IP address tied to primary device
     VNC_PORT=5900
